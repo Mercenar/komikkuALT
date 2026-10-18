@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -31,10 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+import eu.kanade.tachiyomi.data.track.TrackStatusOption
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
@@ -48,7 +48,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun TrackStatusSelector(
     selection: Long,
     onSelectionChange: (Long) -> Unit,
-    selections: Map<Long, StringResource?>,
+    selections: List<TrackStatusOption>,
     onConfirm: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
@@ -57,16 +57,16 @@ fun TrackStatusSelector(
         content = {
             val state = rememberLazyListState()
             ScrollbarLazyColumn(state = state) {
-                selections.forEach { (key, value) ->
-                    val isSelected = selection == key
-                    item {
+                selections.forEach { option ->
+                    val isSelected = selection == option.id
+                    item(key = option.id) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .selectable(
                                     selected = isSelected,
-                                    onClick = { onSelectionChange(key) },
+                                    onClick = { onSelectionChange(option.id) },
                                 )
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize(),
@@ -76,10 +76,22 @@ fun TrackStatusSelector(
                                 onClick = null,
                             )
                             Text(
-                                text = value?.let { stringResource(it) } ?: "",
+                                text = option.customLabel ?: option.label?.let { stringResource(it) } ?: "",
                                 style = MaterialTheme.typography.bodyLarge.merge(),
                                 modifier = Modifier.padding(start = 24.dp),
                             )
+                        }
+                    }
+                }
+                if (selections.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
                         }
                     }
                 }
@@ -232,14 +244,14 @@ private fun TrackStatusSelectorPreviews() {
             TrackStatusSelector(
                 selection = 1,
                 onSelectionChange = {},
-                selections = persistentMapOf(
+                selections = listOf(
                     // Anilist values
-                    1L to MR.strings.reading,
-                    2L to MR.strings.plan_to_read,
-                    3L to MR.strings.completed,
-                    4L to MR.strings.on_hold,
-                    5L to MR.strings.dropped,
-                    6L to MR.strings.repeating,
+                    TrackStatusOption(1L, MR.strings.reading),
+                    TrackStatusOption(2L, MR.strings.plan_to_read),
+                    TrackStatusOption(3L, MR.strings.completed),
+                    TrackStatusOption(4L, MR.strings.on_hold),
+                    TrackStatusOption(5L, MR.strings.dropped),
+                    TrackStatusOption(6L, MR.strings.repeating),
                 ),
                 onConfirm = {},
                 onDismissRequest = {},

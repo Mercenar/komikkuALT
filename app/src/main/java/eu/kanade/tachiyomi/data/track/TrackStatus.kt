@@ -104,7 +104,17 @@ enum class TrackStatus(val int: Int, val res: StringResource) {
                         MangaUpdates.ON_HOLD_LIST -> PAUSED
                         MangaUpdates.WISH_LIST -> PLAN_TO_READ
                         MangaUpdates.UNFINISHED_LIST -> DROPPED
-                        else -> null
+                        // KMK -->
+                        // Custom lists inherit their configured type (read/wish/complete/...).
+                        else -> when (trackerManager.mangaUpdates.getStatusType(status)) {
+                            "read" -> READING
+                            "complete" -> COMPLETED
+                            "hold" -> PAUSED
+                            "wish" -> PLAN_TO_READ
+                            "unfinished" -> DROPPED
+                            else -> null
+                        }
+                        // KMK <--
                     }
                 }
                 else -> null

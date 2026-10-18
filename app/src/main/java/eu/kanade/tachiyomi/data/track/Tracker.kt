@@ -31,6 +31,27 @@ interface Tracker {
 
     fun getStatus(status: Long): StringResource?
 
+    // KMK -->
+    /**
+     * Statuses selectable for a track, including user-defined ones when the tracker
+     * supports them (e.g. MangaUpdates custom lists).
+     */
+    suspend fun getStatusOptions(): List<TrackStatusOption> =
+        getStatusList().map { TrackStatusOption(it, label = getStatus(it)) }
+
+    /**
+     * Display name of a user-defined status, or null for built-in ones. Custom names
+     * aren't part of the app's translations, so they're returned as plain text.
+     */
+    fun getStatusName(status: Long): String? = null
+
+    /**
+     * Whether [status] is user-defined, and therefore should never be changed
+     * automatically when chapters are read.
+     */
+    fun isCustomStatus(status: Long): Boolean = getStatus(status) == null
+    // KMK <--
+
     fun getReadingStatus(): Long
 
     fun getRereadingStatus(): Long

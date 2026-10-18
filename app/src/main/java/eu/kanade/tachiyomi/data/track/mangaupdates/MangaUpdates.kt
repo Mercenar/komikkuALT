@@ -5,8 +5,10 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.TrackStatusOption
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUListItem
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
+import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUUserList
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.copyTo
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.toTrackSearch
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
@@ -15,6 +17,11 @@ import eu.kanade.tachiyomi.util.lang.htmlDecode
 import exh.log.xLogW
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -26,6 +33,10 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
         const val COMPLETE_LIST = 2L
         const val UNFINISHED_LIST = 3L
         const val ON_HOLD_LIST = 4L
+
+        // KMK -->
+        private const val CUSTOM_LISTS_TIMEOUT = 5_000L
+        // KMK <--
 
         private val SCORE_LIST = (0..10)
             .flatMap { decimal ->
@@ -44,6 +55,24 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
 
     private val api by lazy { MangaUpdatesApi(interceptor, client) }
 
+    // KMK -->
+    @Volatile
+    private var customLists: Map<Long, MUUserList> = emptyMap()
+
+    @Volatile
+    private var customListsLoaded = false
+
+    private val cacheScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        // Load list names eagerly so a series that lives on a custom list doesn't show
+        // a blank status before the first refresh.
+        if (isLoggedIn) {
+            cacheScope.launch { ensureCustomListsLoaded() }
+        }
+    }
+    // KMK <--
+
     override fun getLogo(): Int = R.drawable.brand_mangaupdates
 
     override fun getStatusList(): List<Long> {
@@ -59,6 +88,35 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
         else -> null
     }
 
+    // KMK -->
+    override suspend fun getStatusOptions(): List<TrackStatusOption> {
+        ensureCustomListsLoaded()
+        val builtIn = getStatusList().map { TrackStatusOption(it, label = getStatus(it)) }
+        val custom = customLists.values
+            .sortedBy { it.title.lowercase() }
+            .map { TrackStatusOption(it.listId, customLabel = it.title) }
+        return builtIn + custom
+    }
+
+    override fun getStatusName(status: Long): String? = customLists[status]?.title
+
+    fun getStatusType(status: Long): String? = customLists[status]?.type
+
+    private suspend fun ensureCustomListsLoaded() {
+        if (customListsLoaded) return
+        runCatching {
+            withTimeoutOrNull(CUSTOM_LISTS_TIMEOUT) {
+                customLists = api.getUserLists()
+                    .filterNot { it.listId in getStatusList() }
+                    .associateBy { it.listId }
+                customListsLoaded = true
+            }
+        }.onFailure {
+            xLogW("Failed to load MangaUpdates custom lists: ${it.message}", it)
+        }
+    }
+    // KMK <--
+
     override fun getReadingStatus(): Long = READING_LIST
 
     override fun getRereadingStatus(): Long = -1
@@ -72,9 +130,12 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
     override fun displayScore(track: DomainTrack): String = track.score.toString()
 
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
-        if (track.status != COMPLETE_LIST && didReadChapter) {
+        // KMK -->
+        // Never move a series off a custom list: the user picked that list on purpose.
+        if (!isCustomStatus(track.status) && track.status != COMPLETE_LIST && didReadChapter) {
             track.status = READING_LIST
         }
+        // KMK <--
         api.updateSeriesListItem(track)
         return track
     }
@@ -86,6 +147,11 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
         return try {
             val (series, rating) = api.getSeriesListItem(track)
+            // KMK -->
+            if (series.listId?.let(::isCustomStatus) == true) {
+                ensureCustomListsLoaded()
+            }
+            // KMK <--
             track.copyFrom(series, rating)
         } catch (e: Exception) {
             track.score = 0.0
@@ -103,6 +169,11 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
 
     override suspend fun refresh(track: Track): Track {
         val (series, rating) = api.getSeriesListItem(track)
+        // KMK -->
+        if (series.listId?.let(::isCustomStatus) == true) {
+            ensureCustomListsLoaded()
+        }
+        // KMK <--
         return track.copyFrom(series, rating)
     }
 
@@ -115,7 +186,20 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
         val authenticated = api.authenticate(username, password)
         saveCredentials(authenticated.uid.toString(), authenticated.sessionToken)
         interceptor.newAuth(authenticated.sessionToken)
+        // KMK -->
+        customLists = emptyMap()
+        customListsLoaded = false
+        ensureCustomListsLoaded()
+        // KMK <--
     }
+
+    // KMK -->
+    override fun logout() {
+        super.logout()
+        customLists = emptyMap()
+        customListsLoaded = false
+    }
+    // KMK <--
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {
         val series = api.getSeries(track)

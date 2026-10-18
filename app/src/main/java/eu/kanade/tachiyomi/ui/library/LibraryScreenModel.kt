@@ -1354,9 +1354,11 @@ class LibraryScreenModel(
         return tracks.fastAny { track ->
             val trackService = trackerManager.get(track.trackerId)
             if (trackService != null) {
+                // KMK -->
                 val status = trackService.getStatus(track.status)?.let {
                     context.stringResource(it)
-                }
+                } ?: trackService.getStatusName(track.status)
+                // KMK <--
                 val name = trackerManager.get(track.trackerId)?.name
                 status?.contains(constraint, true) == true || name?.contains(constraint, true) == true
             } else {

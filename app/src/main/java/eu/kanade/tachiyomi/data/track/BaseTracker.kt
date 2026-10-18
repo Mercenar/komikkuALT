@@ -97,14 +97,21 @@ abstract class BaseTracker(
         if (
             track.last_chapter_read == 0.0 &&
             track.last_chapter_read < chapterNumber &&
-            track.status != getRereadingStatus()
+            track.status != getRereadingStatus() &&
+            // KMK -->
+            !isCustomStatus(track.status)
+            // KMK <--
         ) {
             track.status = getReadingStatus()
         }
         track.last_chapter_read = chapterNumber.toDouble()
         if (track.total_chapters != 0L && track.last_chapter_read.toLong() == track.total_chapters) {
-            track.status = getCompletionStatus()
+            // KMK -->
             track.finished_reading_date = System.currentTimeMillis()
+            if (!isCustomStatus(track.status)) {
+                track.status = getCompletionStatus()
+            }
+            // KMK <--
         }
         updateRemote(track)
         // KMK -->

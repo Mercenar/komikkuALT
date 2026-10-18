@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MULoginResponse
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURecord
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUSearchResult
+import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUUserList
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
@@ -148,6 +149,17 @@ class MangaUpdatesApi(
                 .awaitSuccess()
         }
     }
+
+    // KMK -->
+    /**
+     * All lists of the logged-in user, including the built-in ones and any custom lists.
+     */
+    suspend fun getUserLists(): List<MUUserList> = with(json) {
+        authClient.newCall(GET("$BASE_URL/v1/lists"))
+            .awaitSuccess()
+            .parseAs<List<MUUserList>>()
+    }
+    // KMK <--
 
     suspend fun search(query: String): List<MURecord> {
         val body = buildJsonObject {

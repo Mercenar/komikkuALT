@@ -42,7 +42,6 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.service.TrackPreferences
@@ -56,6 +55,7 @@ import eu.kanade.presentation.track.TrackerSearch
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.TrackStatusOption
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
@@ -432,7 +432,7 @@ private data class TrackStatusSelectorScreen(
         TrackStatusSelector(
             selection = state.selection,
             onSelectionChange = screenModel::setSelection,
-            selections = remember { screenModel.getSelections() },
+            selections = state.options,
             onConfirm = {
                 screenModel.setStatus()
                 navigator.pop()
@@ -446,9 +446,15 @@ private data class TrackStatusSelectorScreen(
         private val tracker: Tracker,
     ) : StateScreenModel<Model.State>(State(track.status)) {
 
-        fun getSelections(): Map<Long, StringResource?> {
-            return tracker.getStatusList().associateWith { tracker.getStatus(it) }
+        // KMK -->
+        init {
+            screenModelScope.launchNonCancellable {
+                val options = runCatching { tracker.getStatusOptions() }
+                    .getOrElse { tracker.getStatusList().map { TrackStatusOption(it, tracker.getStatus(it)) } }
+                mutableState.update { it.copy(options = options) }
+            }
         }
+        // KMK <--
 
         fun setSelection(selection: Long) {
             mutableState.update { it.copy(selection = selection) }
@@ -463,6 +469,9 @@ private data class TrackStatusSelectorScreen(
         @Immutable
         data class State(
             val selection: Long,
+            // KMK -->
+            val options: List<TrackStatusOption> = emptyList(),
+            // KMK <--
         )
     }
 }
